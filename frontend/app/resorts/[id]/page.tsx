@@ -343,7 +343,7 @@ export default async function ResortDetailPage({
                       <dd>
                           {snow.total_km === null
                             ? `${snow.open_km} km`
-                            : Number(snow.total_km) > 0 ? `${snow.open_km} / ${snow.total_km} km` : "Sin datos"}
+                            : Number(snow.total_km) > 0 ? `${compactNumber(Number(snow.open_km))} / ${compactNumber(Number(snow.total_km))} km` : "Sin datos"}
                       </dd>
                     </div>
                     <div>

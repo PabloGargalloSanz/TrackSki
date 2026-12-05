@@ -33,7 +33,7 @@ class AstunCandanchuSnowScraperTest(unittest.TestCase):
                 self.assertLessEqual(report.open_lifts, report.total_lifts)
                 self.assertEqual((report.green_trails.open, report.green_trails.total), (1, 1))
                 self.assertEqual(report.access_status, "Estacion abierta")
-                self.assertIsNone(report.total_km)
+                self.assertEqual(report.total_km, Decimal("50") if resort.name == "Astún" else Decimal("50.5"))
                 if resort.name == "Astún":
                     self.assertEqual(report.open_km, Decimal("19"))
                     self.assertEqual((report.snow_depth_min_cm, report.snow_depth_max_cm), (20, 20))
