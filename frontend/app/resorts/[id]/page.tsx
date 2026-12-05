@@ -320,7 +320,7 @@ export default async function ResortDetailPage({
         <section className="detail-section">
           <div className="section-heading">
             <h2>Nieve y pistas</h2>
-            {snow && !isSnowReportClosed && <time>{formatDate(snow.reported_at)}</time>}
+            {snow && <time>{formatDate(snow.reported_at)}</time>}
           </div>
           {snow ? (
             <>
@@ -341,7 +341,7 @@ export default async function ResortDetailPage({
                     <div>
                       <dt>Kilometros abiertos</dt>
                       <dd>
-                        {snow.open_km} / {snow.total_km} km
+                          {Number(snow.total_km) > 0 ? `${snow.open_km} / ${snow.total_km} km` : "Sin datos"}
                       </dd>
                     </div>
                     <div>

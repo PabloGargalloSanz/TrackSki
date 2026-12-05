@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 import re
@@ -12,6 +13,7 @@ from app.services.snow.models import SnowReportData, TrailBreakdown
 
 SOURCE = "astun_candanchu"
 SNOW_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/pistas"
+LIFTS_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/remontes"
 
 ASTUN_CANDANCHU_RESORTS = [
     SnowScraperResort(resort_id=0, name="Astún", url=SNOW_REPORT_URL),
@@ -54,9 +56,25 @@ class AstunCandanchuSnowScraper:
         self.client = client or httpx.Client(timeout=30)
 
     def get_current(self, resort: SnowScraperResort) -> SnowReportData:
-        response = self.client.get(resort.url)
+        response = self.client.get(resort.url, follow_redirects=True)
         response.raise_for_status()
-        return parse_astun_candanchu_snow_report(response.text, resort.name)
+        report = parse_astun_candanchu_snow_report(response.text, resort.name)
+        if not _is_closed(report.access_status) and not report.total_lifts:
+            response = self.client.get(LIFTS_REPORT_URL, follow_redirects=True)
+            response.raise_for_status()
+            parser = _AstunCandanchuParser()
+            parser.feed(response.text)
+            repeater = "RepRemontesCan" if resort.name == "Candanchú" else "RepRemontes"
+            statuses = [value for key, value in parser.text_by_id.items()
+                        if re.search(rf"(?:^|_){repeater}_LabDatoEstado_\d+$", key)]
+            if not statuses:
+                raise ValueError(f"No se encontraron remontes de {resort.name}")
+            report = replace(
+                report,
+                open_lifts=sum(_normalize_text(value) == "abierto" for value in statuses),
+                total_lifts=len(statuses),
+            )
+        return report
 
     def close(self) -> None:
         self.client.close()
@@ -77,10 +95,22 @@ def parse_astun_candanchu_snow_report(
     open_lifts, total_lifts = _find_int_pair(parser.text_by_id, fields["open_lifts"])
     open_km, total_km = _find_decimal_pair(parser.text_by_id, fields["open_km"])
     access_status = _find_text(parser.text_by_id, fields["access_status"])
+    status_id = "1_pnlEstadoEstacionCan" if resort_name == "Candanchú" else "1_pnlEstadoEstacion"
+    station_status = _find_text(parser.text_by_id, status_id)
+    if station_status and _normalize_text(station_status) in {"abierta", "cerrada"}:
+        access_status = f"Estacion {_normalize_text(station_status)}"
     full_text = " ".join(parser.all_text)
 
-    if not access_status:
+    if not access_status and not any((open_lifts, open_km, parser.trail_breakdown(fields["green_trails"]).total)):
         access_status = _find_access_status(full_text, has_known_fields=bool(parser.text_by_id))
+
+    if not access_status:
+        access_status = "Estacion abierta" if open_lifts or open_km else "Sin datos"
+    if access_status == "Sin datos" and not any(
+        parser.trail_breakdown(fields[color]).total
+        for color in ("green_trails", "blue_trails", "red_trails", "black_trails")
+    ) and not _find_value(parser.text_by_id, fields["open_lifts"]):
+        raise ValueError(f"No se encontraron datos de {resort_name} en el parte de nieve")
 
     if _is_closed(access_status):
         return SnowReportData(
@@ -186,6 +216,17 @@ class _AstunCandanchuParser(HTMLParser):
             self._current_row.text.append(text)
 
     def trail_breakdown(self, table_id: str) -> TrailBreakdown:
+        # Current ASP.NET repeaters put IDs on status spans, not on tables.
+        repeater_id = table_id.replace("Azules", "Azul").replace("Rojas", "Rojo").replace("Negras", "Negro")
+        statuses = [
+            value for element_id, value in self.text_by_id.items()
+            if re.search(rf"(?:^|_){re.escape(repeater_id)}_LabDatoEstado\w+_\d+$", element_id)
+        ]
+        if statuses:
+            return TrailBreakdown(
+                open=sum(_normalize_text(value) in {"abierta", "parcialmente abierta"} for value in statuses),
+                total=len(statuses),
+            )
         rows = self._rows_for_table(table_id)
         return TrailBreakdown(
             open=sum(1 for row in rows if row.is_open),

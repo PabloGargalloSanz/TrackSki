@@ -1,11 +1,18 @@
 import unittest
+from unittest.mock import Mock
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from app.scrapers.snow.aramon import parse_aramon_snow_report
+from app.scrapers.snow.aramon import parse_aramon_snow_report, AramonSnowScraper, ARAMON_RESORTS
 
 
 class AramonSnowScraperTest(unittest.TestCase):
+    def test_follows_redirects(self) -> None:
+        client = Mock()
+        client.get.return_value.text = "<p>Estacion cerrada</p>"
+        AramonSnowScraper(client).get_current(ARAMON_RESORTS[0])
+        client.get.assert_called_once_with(ARAMON_RESORTS[0].url, follow_redirects=True)
+
     def test_parses_common_snow_report_items(self) -> None:
         html = """
         <ul>
@@ -62,7 +69,7 @@ class AramonSnowScraperTest(unittest.TestCase):
         self.assertEqual(report.total_km, Decimal("0"))
         self.assertEqual(report.access_status, "Estacion cerrada")
 
-    def test_returns_empty_status_when_expected_items_are_missing(self) -> None:
+    def test_rejects_page_when_expected_items_are_missing(self) -> None:
         html = """
         <section>
           <h6>Parte de nieve diario</h6>
@@ -70,16 +77,24 @@ class AramonSnowScraperTest(unittest.TestCase):
         </section>
         """
 
-        report = parse_aramon_snow_report(
-            html,
-            reported_at=datetime(2026, 9, 14, 10, 0, tzinfo=timezone.utc),
-        )
+        with self.assertRaises(ValueError):
+            parse_aramon_snow_report(html)
 
-        self.assertEqual(report.open_lifts, 0)
-        self.assertEqual(report.total_lifts, 0)
-        self.assertEqual(report.open_km, Decimal("0"))
-        self.assertEqual(report.total_km, Decimal("0"))
-        self.assertEqual(report.access_status, "Sin datos")
+    def test_current_markup_uses_resort_totals_not_sector_totals(self) -> None:
+        html = '''
+        <div class="item-stats"><p class="item-stats__value">6</p>
+        <p class="item-stats__label">Remontes abiertos</p></div>
+        <div class="score-list__header"><p class="score-list__title">Remontes</p>
+        <p class="score-list__value"><span>6</span> / <span>19</span></p></div>
+        <div class="score-item"><span class="score-item__text">Pistas verdes</span>
+        <span class="score-item__value"><span>1</span> / <span>10</span></span></div>
+        <div class="score-list__header"><p class="score-list__title">Remontes</p>
+        <p class="score-list__value"><span>4</span> / <span>10</span></p></div>
+        '''
+        report = parse_aramon_snow_report(html)
+        self.assertEqual((report.open_lifts, report.total_lifts), (6, 19))
+        self.assertEqual((report.green_trails.open, report.green_trails.total), (1, 10))
+        self.assertEqual(report.access_status, "Estacion abierta")
 
 
 if __name__ == "__main__":

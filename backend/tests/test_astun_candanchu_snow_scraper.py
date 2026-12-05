@@ -1,11 +1,60 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 import unittest
+from pathlib import Path
+from unittest.mock import Mock
 
-from app.scrapers.snow.astun_candanchu import parse_astun_candanchu_snow_report
+from app.scrapers.snow.astun_candanchu import (
+    parse_astun_candanchu_snow_report, AstunCandanchuSnowScraper,
+    ASTUN_CANDANCHU_RESORTS,
+)
 
 
 class AstunCandanchuSnowScraperTest(unittest.TestCase):
+    def test_fetches_real_lift_totals_separately_for_each_resort(self) -> None:
+        lifts = (Path(__file__).parent / "fixtures" / "astun_candanchu_lifts.html").read_text(encoding="utf-8")
+        for resort, expected in zip(ASTUN_CANDANCHU_RESORTS, [(10, 16), (13, 22)]):
+            with self.subTest(resort=resort.name):
+                pistes_response = Mock()
+                pistes_response.text = '''
+                <span id="1_LabDatoRemontesR">10</span>
+                <span id="1_LabDatoRemontesRCan">14</span>
+                '''
+                lifts_response = Mock()
+                lifts_response.text = lifts
+                client = Mock()
+                client.get.side_effect = [pistes_response, lifts_response]
+                report = AstunCandanchuSnowScraper(client).get_current(resort)
+                self.assertEqual((report.open_lifts, report.total_lifts), expected)
+                self.assertLessEqual(report.open_lifts, report.total_lifts)
+
+    def test_current_repeaters_keep_resorts_separate(self) -> None:
+        html = """
+        <div id="1_pnlEstadoEstacion">Abierta</div>
+        <div id="1_pnlEstadoEstacionCan">Cerrada</div>
+        <table><tr><td><span id="1_RepPistasVerdes_LabDatoEstadoVerde_0">Abierta</span></td></tr></table>
+        <span id="1_RepPistasRojo_LabDatoEstadoRojo_0">Parcialmente abierta</span>
+        <span id="1_RepPistasRojo_LabDatoEstadoRojo_1">En proceso</span>
+        <span id="1_RepPistasAzul_LabDatoEstadoAzul_0">Abierta</span>
+        <span id="1_RepPistasNegro_LabDatoEstadoNegro_0">Cerrada</span>
+        <span id="1_RepPistasVerdesCan_LabDatoEstadoVerde_0">Cerrada</span>
+        <p>Estacion cerrada por fin de temporada</p>
+        """
+        report = parse_astun_candanchu_snow_report(html, "Astún")
+        self.assertEqual(report.access_status, "Estacion abierta")
+        self.assertEqual(report.green_trails.open, 1)
+        self.assertEqual(report.green_trails.total, 1)
+        self.assertEqual(report.red_trails.open, 1)
+        self.assertEqual(report.red_trails.total, 2)
+        self.assertEqual(report.blue_trails.open, 1)
+        self.assertEqual(report.black_trails.total, 1)
+        other = parse_astun_candanchu_snow_report(html, "Candanchú")
+        self.assertEqual(other.access_status, "Estacion cerrada")
+
+    def test_rejects_unrecognized_page(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_astun_candanchu_snow_report("<html>Maintenance</html>", "Astún")
+
     def test_parses_astun_mobile_fields_and_trails(self) -> None:
         html = """
         <section>

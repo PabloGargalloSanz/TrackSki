@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from dataclasses import dataclass
+from decimal import Decimal
 from html.parser import HTMLParser
 import re
 import unicodedata
@@ -11,6 +12,7 @@ from app.services.snow.models import SnowReportData, TrailBreakdown
 
 
 SOURCE = "baqueira"
+BAQUEIRA_API_URL = "https://www.baqueira.es/bb-content/headless/spotlio"
 BAQUEIRA_URLS = [
     "https://www.baqueira.es/estado-pistas",
     "https://www.baqueira.es/estado-pistas/Beret",
@@ -49,7 +51,7 @@ BAQUEIRA_RESORTS = [
     SnowScraperResort(
         resort_id=0,
         name="Baqueira Beret",
-        url=URL_SEPARATOR.join(BAQUEIRA_URLS),
+        url=BAQUEIRA_API_URL,
     ),
 ]
 
@@ -61,6 +63,19 @@ class BaqueiraSnowScraper:
         self.client = client or httpx.Client(timeout=30)
 
     def get_current(self, resort: SnowScraperResort) -> SnowReportData:
+        if resort.url.rstrip("/") == BAQUEIRA_API_URL:
+            def fetch(path: str) -> dict:
+                response = self.client.get(
+                    f"{BAQUEIRA_API_URL}/{path}", headers=REQUEST_HEADERS,
+                    follow_redirects=True,
+                )
+                response.raise_for_status()
+                return response.json()
+
+            summary = fetch("summary")
+            sectors = [fetch(zone) for zone in ("Baqueira", "Beret", "Bonaigua", "Baciver")]
+            return parse_baqueira_api_report(summary, sectors)
+
         reports = []
         blocks_by_url = {}
         for url in _resort_urls(resort.url):
@@ -114,6 +129,43 @@ class BaqueiraSnowScraper:
 
     def close(self) -> None:
         self.client.close()
+
+
+def parse_baqueira_api_report(summary: dict, sectors: list[dict]) -> SnowReportData:
+    """Read the same public Spotlio feeds as the current station website."""
+    try:
+        totals = summary["totals"]
+        lifts = totals["remontes"]
+        km = totals["kilometros"]
+        pistes = totals["pistas"]
+        trails = {}
+        for sector in sectors:
+            for item in sector["groups"]["pistas"]["items"]:
+                trails[item["id"]] = item
+        if not trails or not lifts["total"]:
+            raise ValueError("Parte de Baqueira vacio")
+
+        def breakdown(*subtypes: str) -> TrailBreakdown:
+            items = [item for item in trails.values() if item["subtype"].lower() in subtypes]
+            return TrailBreakdown(
+                open=sum(item["status"] == "open" for item in items), total=len(items),
+            )
+
+        # Open road accesses do not imply that skiing is open.
+        is_open = lifts["open"] > 0 or pistes["open"] > 0 or km["open"] > 0
+        return SnowReportData(
+            reported_at=datetime.now(timezone.utc),
+            open_lifts=int(lifts["open"]), total_lifts=int(lifts["total"]),
+            open_km=Decimal(str(km["open"])), total_km=Decimal(str(km["total"])),
+            access_status="Estacion abierta" if is_open else "Estacion cerrada",
+            green_trails=breakdown("pista verde"),
+            blue_trails=breakdown("pista azul"),
+            red_trails=breakdown("pista roja"),
+            black_trails=breakdown("pista negra", "pista doble negra"),
+            data_source=SOURCE, is_verified=True,
+        )
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError("Formato del parte de Baqueira no reconocido") from error
 
 
 def parse_baqueira_snow_report(

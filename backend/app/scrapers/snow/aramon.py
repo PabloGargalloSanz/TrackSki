@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from app.scrapers.snow.base import SnowScraperResort
-from app.services.snow.models import SnowReportData
+from app.services.snow.models import SnowReportData, TrailBreakdown
 
 
 SOURCE = "aramon"
@@ -18,12 +18,12 @@ ARAMON_RESORTS = [
     SnowScraperResort(
         resort_id=0,
         name="Cerler",
-        url="https://www.cerler.com/partes/parteNieve?prevision=0",
+        url="https://www.aramon.com/cerler/partes/parteNieve?prevision=0",
     ),
     SnowScraperResort(
         resort_id=0,
         name="Formigal",
-        url="https://www.formigal-panticosa.com/partes/parteNieve?prevision=0",
+        url="https://www.aramon.com/formigal-panticosa/partes/parteNieve?prevision=0",
     ),
     #SnowScraperResort(
         #resort_id=0,
@@ -34,7 +34,7 @@ ARAMON_RESORTS = [
         resort_id=0,
         name="Valdelinares",
         url=(
-            "https://www.javalambre-valdelinares.com/partes/parteNieve"
+            "https://www.aramon.com/valdelinares/partes/parteNieve"
             "?prevision=0&estacion=4"
         ),
     ),
@@ -48,7 +48,7 @@ class AramonSnowScraper:
         self.client = client or httpx.Client(timeout=30)
 
     def get_current(self, resort: SnowScraperResort) -> SnowReportData:
-        response = self.client.get(resort.url)
+        response = self.client.get(resort.url, follow_redirects=True)
         response.raise_for_status()
         return parse_aramon_snow_report(response.text)
 
@@ -68,12 +68,21 @@ def parse_aramon_snow_report(
         for item in parser.items
         if item.title
     }
+    modern = _ModernAramonParser()
+    modern.feed(html)
+    if modern.items:
+        # The first blocks are resort totals; subsequent blocks repeat sectors.
+        items = modern.items
     open_lifts, total_lifts = _find_int_pair(items, "remontes")
     open_km, total_km = _find_decimal_pair(items, "kilometros")
     snow_depth_min_cm, snow_depth_max_cm = _find_depth_range(items)
     avalanche_risk = _find_avalanche_risk(parser.footer_text)
     full_text = " ".join(parser.all_text)
     access_status = _find_access_status(full_text, has_snow_report_items=bool(items))
+    if open_lifts or open_km:
+        access_status = "Estacion abierta"
+    if not items and access_status == "Sin datos":
+        raise ValueError("No se encontraron datos de Aramon en el parte de nieve")
     parsed_reported_at = _find_reported_at(full_text)
 
     return SnowReportData(
@@ -82,6 +91,10 @@ def parse_aramon_snow_report(
         total_lifts=total_lifts,
         open_km=open_km,
         total_km=total_km,
+        green_trails=TrailBreakdown(*_find_int_pair(items, "pistas verdes")),
+        blue_trails=TrailBreakdown(*_find_int_pair(items, "pistas azules")),
+        red_trails=TrailBreakdown(*_find_int_pair(items, "pistas rojas")),
+        black_trails=TrailBreakdown(*_find_int_pair(items, "pistas negras")),
         snow_depth_min_cm=snow_depth_min_cm,
         snow_depth_max_cm=snow_depth_max_cm,
         avalanche_risk=avalanche_risk,
@@ -96,6 +109,48 @@ class _SnowReportItem:
         self.title = ""
         self.num = ""
         self.info = ""
+
+
+class _ModernAramonParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: dict[str, _SnowReportItem] = {}
+        self.stack: list[str | None] = []
+        self.item: _SnowReportItem | None = None
+        self.depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"img", "br", "hr", "input", "meta", "link", "source", "wbr"}:
+            return
+        classes = _classes(attrs)
+        field = None
+        if classes.intersection({"score-list__header", "score-item", "item-stats"}) and self.item is None:
+            self.item = _SnowReportItem()
+            self.depth = len(self.stack)
+        if classes.intersection({"score-list__title", "score-item__text", "item-stats__label"}):
+            field = "title"
+        elif classes.intersection({"score-list__value", "score-item__value", "item-stats__value"}):
+            field = "num"
+        self.stack.append(field)
+
+    def handle_endtag(self, tag):
+        if tag in {"img", "br", "hr", "input", "meta", "link", "source", "wbr"}:
+            return
+        if self.stack:
+            self.stack.pop()
+        if self.item and len(self.stack) == self.depth:
+            title = _normalize_text(self.item.title.strip())
+            numbers = _extract_numbers(self.item.num)
+            # Single open counts have no total. Do not invent a denominator.
+            if title and (len(numbers) >= 2 or "espesor" in title):
+                self.items.setdefault(title, self.item)
+            self.item = None
+
+    def handle_data(self, data):
+        if self.item:
+            field = next((field for field in reversed(self.stack) if field), None)
+            if field:
+                setattr(self.item, field, getattr(self.item, field) + " " + data.strip())
 
 
 class _AramonSnowReportParser(HTMLParser):
