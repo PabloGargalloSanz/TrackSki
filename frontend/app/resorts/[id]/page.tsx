@@ -365,19 +365,19 @@ export default async function ResortDetailPage({
                   </dl>
                   <dl className="trail-grid">
                     <div>
-                      <dt>Verdes</dt>
+                      <dt><span className="trail-icon trail-icon--green" aria-hidden="true" />Verdes</dt>
                       <dd>{snow.green_trails.open} / {snow.green_trails.total}</dd>
                     </div>
                     <div>
-                      <dt>Azules</dt>
+                      <dt><span className="trail-icon trail-icon--blue" aria-hidden="true" />Azules</dt>
                       <dd>{snow.blue_trails.open} / {snow.blue_trails.total}</dd>
                     </div>
                     <div>
-                      <dt>Rojas</dt>
+                      <dt><span className="trail-icon trail-icon--red" aria-hidden="true" />Rojas</dt>
                       <dd>{snow.red_trails.open} / {snow.red_trails.total}</dd>
                     </div>
                     <div>
-                      <dt>Negras</dt>
+                      <dt><span className="trail-icon trail-icon--black" aria-hidden="true" />Negras</dt>
                       <dd>{snow.black_trails.open} / {snow.black_trails.total}</dd>
                     </div>
                   </dl>
