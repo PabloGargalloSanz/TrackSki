@@ -1,4 +1,5 @@
 import unittest
+import httpx
 from unittest.mock import Mock
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -7,6 +8,22 @@ from app.scrapers.snow.aramon import parse_aramon_snow_report, AramonSnowScraper
 
 
 class AramonSnowScraperTest(unittest.TestCase):
+    def test_retries_transient_timeouts(self) -> None:
+        client = Mock()
+        response = Mock()
+        response.text = "<p>Estacion cerrada</p>"
+        client.get.side_effect = [httpx.ConnectTimeout("handshake"), httpx.ReadTimeout("read"), response]
+        report = AramonSnowScraper(client).get_current(ARAMON_RESORTS[0])
+        self.assertEqual(report.access_status, "Estacion cerrada")
+        self.assertEqual(client.get.call_count, 3)
+
+    def test_stops_after_three_timeouts(self) -> None:
+        client = Mock()
+        client.get.side_effect = httpx.ConnectTimeout("handshake")
+        with self.assertRaises(httpx.ConnectTimeout):
+            AramonSnowScraper(client).get_current(ARAMON_RESORTS[0])
+        self.assertEqual(client.get.call_count, 3)
+
     def test_follows_redirects(self) -> None:
         client = Mock()
         client.get.return_value.text = "<p>Estacion cerrada</p>"
