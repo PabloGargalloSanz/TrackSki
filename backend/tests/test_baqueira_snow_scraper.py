@@ -2,8 +2,12 @@ from datetime import datetime, timezone
 from unittest.mock import Mock
 import unittest
 
+from app.scrapers.snow.base import SnowScraperResort
+
 from app.scrapers.snow.baqueira import (
     BAQUEIRA_RESORTS,
+    BAQUEIRA_URLS,
+    parse_baqueira_api_report,
     BAQUEIRA_WEATHER_URL,
     REQUEST_HEADERS,
     BaqueiraSnowScraper,
@@ -14,6 +18,47 @@ from app.scrapers.snow.baqueira import (
 
 
 class BaqueiraSnowScraperTest(unittest.TestCase):
+    def test_current_api_and_deduplication(self) -> None:
+        summary = {"totals": {
+            "remontes": {"open": 2, "total": 36},
+            "kilometros": {"open": 12.5, "total": 175},
+            "pistas": {"open": 1, "total": 133},
+        }}
+        sector = {"groups": {"pistas": {"items": [
+            {"id": 1, "subtype": "Pista azul", "status": "open"},
+            {"id": 2, "subtype": "Pista doble negra", "status": "close"},
+        ]}}}
+        client = Mock()
+        responses = []
+        for payload in [summary, sector, sector, sector, sector]:
+            response = Mock()
+            response.json.return_value = payload
+            responses.append(response)
+        client.get.side_effect = responses
+        report = BaqueiraSnowScraper(client).get_current(BAQUEIRA_RESORTS[0])
+        self.assertEqual(report.access_status, "Estacion abierta")
+        self.assertEqual(report.blue_trails.open, 1)
+        self.assertEqual(report.blue_trails.total, 1)
+        self.assertEqual(report.black_trails.total, 1)
+        self.assertEqual(str(report.open_km), "12.5")
+        self.assertEqual(report.total_lifts, 36)
+
+    def test_open_accesses_do_not_mean_open_skiing(self) -> None:
+        summary = {"totals": {
+            "remontes": {"open": 0, "total": 36},
+            "kilometros": {"open": 0, "total": 175},
+            "pistas": {"open": 0, "total": 133},
+            "accesos": {"open": 5, "total": 5},
+        }}
+        sector = {"groups": {"pistas": {"items": [
+            {"id": 1, "subtype": "Pista azul", "status": "close"},
+        ]}}}
+        self.assertEqual(parse_baqueira_api_report(summary, [sector]).access_status, "Estacion cerrada")
+
+    def test_rejects_invalid_api_response(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_baqueira_api_report({}, [])
+
     def test_parses_spolio_blocks(self) -> None:
         html = """
         <ul>
@@ -100,7 +145,7 @@ class BaqueiraSnowScraperTest(unittest.TestCase):
         client.get.return_value = response
         scraper = BaqueiraSnowScraper(client=client)
 
-        scraper.get_current(BAQUEIRA_RESORTS[0])
+        scraper.get_current(SnowScraperResort(0, "Baqueira Beret", "|".join(BAQUEIRA_URLS)))
 
         client.get.assert_any_call(
             "https://www.baqueira.es/estado-pistas",
@@ -133,7 +178,7 @@ class BaqueiraSnowScraperTest(unittest.TestCase):
         ]
         scraper = BaqueiraSnowScraper(client=client)
 
-        report = scraper.get_current(BAQUEIRA_RESORTS[0])
+        report = scraper.get_current(SnowScraperResort(0, "Baqueira Beret", "|".join(BAQUEIRA_URLS)))
 
         self.assertEqual(report.snow_depth_min_cm, 30)
         self.assertEqual(report.snow_depth_max_cm, 80)
@@ -153,7 +198,7 @@ class BaqueiraSnowScraperTest(unittest.TestCase):
         scraper = BaqueiraSnowScraper(client=client)
 
         with self.assertRaises(ValueError):
-            scraper.get_current(BAQUEIRA_RESORTS[0])
+            scraper.get_current(SnowScraperResort(0, "Baqueira Beret", "|".join(BAQUEIRA_URLS)))
 
     def test_parses_weather_depth_and_avalanche_risk(self) -> None:
         report = parse_baqueira_weather_report(
