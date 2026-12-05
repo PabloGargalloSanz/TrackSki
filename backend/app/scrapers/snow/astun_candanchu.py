@@ -16,6 +16,12 @@ SNOW_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/pistas"
 LIFTS_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/remontes"
 FULL_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/partenieve"
 
+# Reference capacities checked 2026-12-05; daily reports publish open km only.
+# Astun: https://www.turismodearagon.com/ficha/astun-candanchu/
+# Candanchu: https://candanchu.com/es/la-estacion
+# Prefer an explicit total from the daily report when available.
+REFERENCE_TOTAL_KM = {"Astún": Decimal("50"), "Candanchú": Decimal("50.5")}
+
 ASTUN_CANDANCHU_RESORTS = [
     SnowScraperResort(resort_id=0, name="Astún", url=SNOW_REPORT_URL),
     SnowScraperResort(resort_id=0, name="Candanchú", url=SNOW_REPORT_URL),
@@ -82,11 +88,16 @@ class AstunCandanchuSnowScraper:
             report = replace(
                 report,
                 open_km=details.open_km,
-                total_km=details.total_km,
+                total_km=(
+                    details.total_km if details.total_km is not None
+                    else REFERENCE_TOTAL_KM[resort.name]
+                ),
                 snow_depth_min_cm=details.snow_depth_min_cm,
                 snow_depth_max_cm=details.snow_depth_max_cm,
                 avalanche_risk=details.avalanche_risk,
             )
+            if report.total_km is not None and report.open_km > report.total_km:
+                raise ValueError(f"Los km abiertos de {resort.name} superan el total; revisar la capacidad de referencia")
         return report
 
     def close(self) -> None:

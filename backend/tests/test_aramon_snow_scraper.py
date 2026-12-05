@@ -96,6 +96,33 @@ class AramonSnowScraperTest(unittest.TestCase):
         self.assertEqual((report.green_trails.open, report.green_trails.total), (1, 10))
         self.assertEqual(report.access_status, "Estacion abierta")
 
+    def test_current_km_and_avalanche_risk(self) -> None:
+        for km in ("9", "9,5", "0"):
+            with self.subTest(km=km):
+                html = f'''
+                <div class="item-stats item-stats--column">
+                  <div class="item-stats__head"><p class="item-stats__value">{km} km</p></div>
+                  <div class="item-stats__info"><p class="item-stats__label">Kilómetros esquiables</p></div>
+                </div>
+                <div class="score-item score-item--sm">
+                  <span class="score-item__text">Riesgo aludes</span>
+                  <div class="tag-legend tag-legend--fill"><span class="score-item__value">1. Débil</span></div>
+                </div>
+                <div class="score-item"><span class="score-item__text">Riesgo aludes</span>
+                  <span class="score-item__value">3. Notable</span></div>
+                '''
+                report = parse_aramon_snow_report(html)
+                self.assertEqual(report.open_km, Decimal(km.replace(",", ".")))
+                self.assertIsNone(report.total_km)
+                self.assertEqual(report.avalanche_risk, 1)
+
+    def test_missing_avalanche_risk_does_not_read_other_counters(self) -> None:
+        html = '''<div class="item-stats"><p class="item-stats__value">9 km</p>
+        <p class="item-stats__label">Kilómetros esquiables</p></div>
+        <div class="score-item"><span class="score-item__text">Riesgo aludes</span>
+        <span class="score-item__value">Sin datos</span></div><p>Pistas 2/5</p>'''
+        self.assertIsNone(parse_aramon_snow_report(html).avalanche_risk)
+
 
 if __name__ == "__main__":
     unittest.main()

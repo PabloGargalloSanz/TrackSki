@@ -104,6 +104,21 @@ function compactKm(value: number): string {
   }).format(value);
 }
 
+function stationStatus(summary: ResortSummary | null): { label: string; tone: string } {
+  const snow = summary?.latest_snow_report;
+  if (!snow) return { label: "Cerrada", tone: "closed" };
+
+  const status = (snow.access_status ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const hasOpenTrails = [snow.green_trails, snow.blue_trails, snow.red_trails, snow.black_trails]
+    .some((trails) => trails.open > 0);
+  if (status.includes("estacion abierta") || status === "abierta"
+      || snow.open_lifts > 0 || Number(snow.open_km) > 0 || hasOpenTrails) {
+    return { label: "Abierta", tone: "open" };
+  }
+  return { label: "Cerrada", tone: "closed" };
+}
+
 function skiableKm(summary: ResortSummary | null): string {
   const snow = summary?.latest_snow_report;
   if (!snow) {
@@ -168,6 +183,7 @@ export default async function Home() {
           {resorts.map((resort) => {
             const summary = summaries.get(resort.id) ?? null;
             const accessStatusToneValue = accessStatusTone(summary);
+            const station = stationStatus(summary);
 
             return (
               <Link
@@ -185,13 +201,10 @@ export default async function Home() {
                       </p>
                     </div>
                     <span
-                      className={
-                        resort.is_verified
-                          ? "data-badge data-badge--verified"
-                          : "data-badge"
-                      }
+                      className={`status-chip status-chip--${station.tone}`}
+                      aria-label={`Estado de la estación: ${station.label}`}
                     >
-                      {resort.is_verified ? "Verificado" : "Datos de prueba"}
+                      {station.label}
                     </span>
                   </div>
 
