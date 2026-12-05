@@ -124,7 +124,7 @@ def create_snow_report_if_missing(
                 :snow_depth_min_cm,
                 :snow_depth_max_cm,
                 :avalanche_risk,
-                :access_status,
+                CAST(:access_status AS VARCHAR(100)),
                 :open_green_trails,
                 :total_green_trails,
                 :open_blue_trails,
@@ -149,7 +149,7 @@ def create_snow_report_if_missing(
                   AND snow_depth_min_cm IS NOT DISTINCT FROM :snow_depth_min_cm
                   AND snow_depth_max_cm IS NOT DISTINCT FROM :snow_depth_max_cm
                   AND avalanche_risk IS NOT DISTINCT FROM :avalanche_risk
-                  AND access_status IS NOT DISTINCT FROM :access_status
+                  AND access_status IS NOT DISTINCT FROM CAST(:access_status AS VARCHAR(100))
                   AND open_green_trails = :open_green_trails
                   AND total_green_trails = :total_green_trails
                   AND open_blue_trails = :open_blue_trails

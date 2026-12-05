@@ -45,10 +45,16 @@ class AramonSnowScraper:
     source = SOURCE
 
     def __init__(self, client: httpx.Client | None = None) -> None:
-        self.client = client or httpx.Client(timeout=30)
+        self.client = client or httpx.Client(timeout=httpx.Timeout(45, connect=30))
 
     def get_current(self, resort: SnowScraperResort) -> SnowReportData:
-        response = self.client.get(resort.url, follow_redirects=True)
+        for attempt in range(3):
+            try:
+                response = self.client.get(resort.url, follow_redirects=True)
+                break
+            except (httpx.TimeoutException, httpx.ConnectError):
+                if attempt == 2:
+                    raise
         response.raise_for_status()
         return parse_aramon_snow_report(response.text)
 
