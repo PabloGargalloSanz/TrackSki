@@ -14,6 +14,7 @@ from app.services.snow.models import SnowReportData, TrailBreakdown
 SOURCE = "astun_candanchu"
 SNOW_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/pistas"
 LIFTS_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/remontes"
+FULL_REPORT_URL = "https://tienda.astuncandanchu.com/partenieve/partenieve"
 
 ASTUN_CANDANCHU_RESORTS = [
     SnowScraperResort(resort_id=0, name="Astún", url=SNOW_REPORT_URL),
@@ -73,6 +74,18 @@ class AstunCandanchuSnowScraper:
                 report,
                 open_lifts=sum(_normalize_text(value) == "abierto" for value in statuses),
                 total_lifts=len(statuses),
+            )
+        if not _is_closed(report.access_status):
+            response = self.client.get(FULL_REPORT_URL, follow_redirects=True)
+            response.raise_for_status()
+            details = parse_astun_candanchu_snow_report(response.text, resort.name)
+            report = replace(
+                report,
+                open_km=details.open_km,
+                total_km=details.total_km,
+                snow_depth_min_cm=details.snow_depth_min_cm,
+                snow_depth_max_cm=details.snow_depth_max_cm,
+                avalanche_risk=details.avalanche_risk,
             )
         return report
 
@@ -272,12 +285,12 @@ def _find_int_pair(
 def _find_decimal_pair(
     text_by_id: dict[str, str],
     target_id: str,
-) -> tuple[Decimal, Decimal]:
+) -> tuple[Decimal, Decimal | None]:
     values = _extract_numbers(_find_value(text_by_id, target_id) or "")
     if not values:
         return Decimal("0"), Decimal("0")
     if len(values) == 1:
-        return values[0], Decimal("0")
+        return values[0], None
     return values[0], values[1]
 
 

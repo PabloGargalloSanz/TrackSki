@@ -8,6 +8,17 @@ from app.services.snow.models import SnowReportData, TrailBreakdown
 
 
 class SnowReportsRepositoryTest(unittest.TestCase):
+    def test_preserves_unknown_total_km_as_null(self) -> None:
+        db = Mock()
+        report = SnowReportData(
+            reported_at=datetime.now(timezone.utc),
+            open_km=Decimal("19"), total_km=None,
+        )
+        create_snow_report_if_missing(db, resort_id=1, report=report)
+        params = db.execute.call_args.args[1]
+        self.assertEqual(params["open_km"], Decimal("19"))
+        self.assertIsNone(params["total_km"])
+
     def test_create_snow_report_if_missing_maps_report_data(self) -> None:
         db = Mock()
         result = Mock()

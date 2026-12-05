@@ -24,7 +24,7 @@ export type SnowReport = {
   open_lifts: number;
   total_lifts: number;
   open_km: number;
-  total_km: number;
+  total_km: number | null;
   snow_depth_min_cm: number | null;
   snow_depth_max_cm: number | null;
   avalanche_risk: number | null;

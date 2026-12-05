@@ -212,7 +212,7 @@ CREATE TABLE IF NOT EXISTS snow_reports (
     open_lifts INT NOT NULL DEFAULT 0,
     total_lifts INT NOT NULL DEFAULT 0,
     open_km DECIMAL(6,2) NOT NULL DEFAULT 0,
-    total_km DECIMAL(6,2) NOT NULL DEFAULT 0,
+    total_km DECIMAL(6,2) DEFAULT 0,
     snow_depth_min_cm INT,
     snow_depth_max_cm INT,
     avalanche_risk INT,

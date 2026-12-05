@@ -15,7 +15,7 @@ class SnowReport(BaseModel):
     open_lifts: int
     total_lifts: int
     open_km: Decimal
-    total_km: Decimal
+    total_km: Decimal | None
     snow_depth_min_cm: int | None
     snow_depth_max_cm: int | None
     avalanche_risk: int | None
