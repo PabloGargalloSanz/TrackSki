@@ -12,6 +12,37 @@ from app.scrapers.snow.grandvalira import (
 
 
 class GrandvaliraSnowScraperTest(unittest.TestCase):
+    def test_current_summary_uses_labels_and_global_lift_progress(self) -> None:
+        html = '''
+        <progress id="facilities-progress" max="73" value="20">20 / 73</progress>
+        <div class="progress-bar__legend">20 / 73</div>
+        <div class="badge badge--icon-color-black badge--bg-color-green">
+          <span class="badge__label">Pistas Verde</span>
+          <span class="badge__icon" aria-label="Pistas Verde">
+            <svg><path d="M3 1" /></svg><span class="badge__internal-text">5/23</span>
+          </span>
+        </div>
+        <span class="badge__icon" aria-label="Pistas Azul"><span>8/53</span></span>
+        <span class="badge__icon" aria-label="Pistas Roja"><span>2/46</span></span>
+        <span class="badge__icon" aria-label="Pistas Negra"><span>0/20</span></span>
+        <span aria-label="Kilómetros esquiables">25/215</span>
+        <span aria-label="Espesores de nieve (cm)">5–40</span>
+        <progress id="facilities-progress_encamp" max="7" value="1">1 / 7</progress>
+        <span aria-label="Pistas Verde">1/2</span>
+        '''
+        report = parse_grandvalira_snow_report(html)
+        self.assertEqual((report.open_lifts, report.total_lifts), (20, 73))
+        for color, expected in [("green", (5, 23)), ("blue", (8, 53)),
+                                ("red", (2, 46)), ("black", (0, 20))]:
+            trails = getattr(report, f"{color}_trails")
+            self.assertEqual((trails.open, trails.total), expected)
+        self.assertEqual((report.open_km, report.total_km), (Decimal("25"), Decimal("215")))
+        self.assertEqual((report.snow_depth_min_cm, report.snow_depth_max_cm), (5, 40))
+
+    def test_current_lift_progress_can_have_no_text(self) -> None:
+        report = parse_grandvalira_snow_report('<progress id="facilities-progress" max="73" value="0"></progress>')
+        self.assertEqual((report.open_lifts, report.total_lifts), (0, 73))
+
     def test_parses_badges_lifts_km_and_depth(self) -> None:
         html = """
         <section>

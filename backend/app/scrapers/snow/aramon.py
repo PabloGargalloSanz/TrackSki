@@ -37,7 +37,7 @@ ARAMON_RESORTS = [
         name="Valdelinares",
         url=(
             "https://www.aramon.com/valdelinares/partes/parteNieve"
-            "?prevision=0&estacion=4"
+            "?prevision=0"
         ),
     ),
 ]

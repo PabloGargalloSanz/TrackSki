@@ -321,7 +321,7 @@ export default async function ResortDetailPage({
         <section className="detail-section">
           <div className="section-heading">
             <h2>Nieve y pistas</h2>
-            {snow && <time>{formatDate(snow.reported_at)}</time>}
+            {snow && <time dateTime={snow.reported_at}>Parte del {formatDate(snow.reported_at)}</time>}
           </div>
           {snow ? (
             <>
@@ -386,7 +386,9 @@ export default async function ResortDetailPage({
               )}
             </>
           ) : (
-            <p className="empty-message">No hay partes de nieve disponibles.</p>
+            <div className="snow-status-banner" title="Sin parte de nieve disponible; cerrada por defecto">
+              <strong>Estacion cerrada</strong>
+            </div>
           )}
         </section>
 
