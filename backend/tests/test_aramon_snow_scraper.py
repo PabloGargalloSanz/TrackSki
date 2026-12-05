@@ -5,9 +5,32 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from app.scrapers.snow.aramon import parse_aramon_snow_report, AramonSnowScraper, ARAMON_RESORTS
+from app.scrapers.snow.base import SnowScraperResort
 
 
 class AramonSnowScraperTest(unittest.TestCase):
+    def test_reference_totals_for_reports_without_total(self) -> None:
+        for name, total in [("Cerler", "81"), ("Formigal", "143"), ("Panticosa", "39"), ("Valdelinares", "17")]:
+            with self.subTest(name=name):
+                client = Mock()
+                client.get.return_value.text = '''<div class="item-stats">
+                <p class="item-stats__value">9 km</p>
+                <p class="item-stats__label">Kilómetros esquiables</p></div>'''
+                scraper = AramonSnowScraper(client)
+                resort = SnowScraperResort(0, name, "https://example.com/report")
+                report = scraper.get_current(resort)
+                self.assertEqual(report.open_km, Decimal("9"))
+                self.assertEqual(report.total_km, Decimal(total))
+                client.get.return_value.text = "<p>Estacion cerrada</p>"
+                self.assertEqual(scraper.get_current(resort).total_km, Decimal(total))
+
+    def test_explicit_report_total_takes_priority(self) -> None:
+        client = Mock()
+        client.get.return_value.text = '''<div class="item-stats">
+        <p class="item-stats__value">9 / 82 km</p>
+        <p class="item-stats__label">Kilómetros esquiables</p></div>'''
+        self.assertEqual(AramonSnowScraper(client).get_current(ARAMON_RESORTS[0]).total_km, Decimal("82"))
+
     def test_retries_transient_timeouts(self) -> None:
         client = Mock()
         response = Mock()

@@ -4,6 +4,7 @@ export type Coordinates = {
 };
 
 export type Resort = {
+  reference_total_km?: number | null;
   id: number;
   name: string;
   country: string;

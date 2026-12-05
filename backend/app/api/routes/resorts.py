@@ -42,6 +42,7 @@ from app.services.road_access import (
     overall_access_status,
 )
 from app.services.weather.aemet_areas import get_aemet_area_for_resort
+from app.services.snow.capacities import reference_total_km
 
 router = APIRouter()
 ReportLimit = Annotated[int, Query(ge=1, le=100)]
@@ -49,6 +50,7 @@ ReportLimit = Annotated[int, Query(ge=1, le=100)]
 
 def serialize_resort(row: dict) -> Resort:
     return Resort(
+        reference_total_km=reference_total_km(row["name"]),
         id=row["id"],
         name=row["name"],
         country=row["country"],

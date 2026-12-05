@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from decimal import Decimal
 
 
 class Coordinates(BaseModel):
@@ -7,6 +8,7 @@ class Coordinates(BaseModel):
 
 
 class Resort(BaseModel):
+    reference_total_km: Decimal | None = None
     id: int
     name: str
     country: str
