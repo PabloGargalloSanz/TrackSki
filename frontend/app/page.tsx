@@ -123,7 +123,7 @@ function skiableKm(summary: ResortSummary | null, resort: Resort): string {
   const snow = summary?.latest_snow_report;
   const total = Number(snow?.total_km) > 0 ? snow!.total_km : resort.reference_total_km;
   if (!snow) {
-    return total ? `— / ${compactKm(Number(total))} km` : "Sin datos";
+    return total ? `0 / ${compactKm(Number(total))} km` : "Sin datos";
   }
 
   return !total
