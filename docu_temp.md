@@ -1053,6 +1053,22 @@ Los scripts de inicializacion no son migraciones. Solo se ejecutan al crear el
 volumen. Mientras no se incorpore Alembic, los cambios deben aplicarse
 manualmente o recreando una DB descartable.
 
+La migracion `backend/db/migrations/001_nullable_total_km.sql` permite guardar
+kilometros abiertos cuando la fuente no publica el total. Conserva los CHECK
+de valores negativos y abiertos mayores que un total conocido. El workflow de
+despliegue la aplica antes de las ingestas; puede repetirse sin perder datos.
+Para un despliegue manual, con el codigo actualizado, aplicarla antes de ejecutar
+el job de nieve (ejemplo staging):
+
+```bash
+docker compose --env-file .env -p trackski_staging exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < backend/db/migrations/001_nullable_total_km.sql
+docker compose --env-file .env -p trackski_staging --profile jobs run --build --rm data_job_snow
+```
+
+Actualizar tambien backend y frontend para admitir y mostrar el total desconocido.
+Astun y Candanchu combinan pistas, remontes y parte completo: los kilometros,
+espesores y riesgo de aludes se leen por estacion, sin usar el agregado conjunto.
+
 ## 21. Migracion futura a 80/443
 
 No realizarla todavia.

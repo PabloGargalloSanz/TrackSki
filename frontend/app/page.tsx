@@ -110,7 +110,9 @@ function skiableKm(summary: ResortSummary | null): string {
     return "0 / 0 km";
   }
 
-  return `${compactKm(snow.open_km)} / ${compactKm(snow.total_km)} km`;
+  return snow.total_km === null
+    ? `${compactKm(snow.open_km)} km`
+    : `${compactKm(snow.open_km)} / ${compactKm(snow.total_km)} km`;
 }
 
 export default async function Home() {

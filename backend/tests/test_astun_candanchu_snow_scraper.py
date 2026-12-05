@@ -19,14 +19,37 @@ class AstunCandanchuSnowScraperTest(unittest.TestCase):
                 pistes_response.text = '''
                 <span id="1_LabDatoRemontesR">10</span>
                 <span id="1_LabDatoRemontesRCan">14</span>
+                <span id="1_RepPistasVerdes_LabDatoEstadoVerde_0">Abierta</span>
+                <span id="1_RepPistasVerdesCan_LabDatoEstadoVerde_0">Abierta</span>
                 '''
                 lifts_response = Mock()
                 lifts_response.text = lifts
+                details_response = Mock()
+                details_response.text = (Path(__file__).parent / "fixtures" / "astun_candanchu_full_report.html").read_text(encoding="utf-8")
                 client = Mock()
-                client.get.side_effect = [pistes_response, lifts_response]
+                client.get.side_effect = [pistes_response, lifts_response, details_response]
                 report = AstunCandanchuSnowScraper(client).get_current(resort)
                 self.assertEqual((report.open_lifts, report.total_lifts), expected)
                 self.assertLessEqual(report.open_lifts, report.total_lifts)
+                self.assertEqual((report.green_trails.open, report.green_trails.total), (1, 1))
+                self.assertEqual(report.access_status, "Estacion abierta")
+                self.assertIsNone(report.total_km)
+                if resort.name == "Astún":
+                    self.assertEqual(report.open_km, Decimal("19"))
+                    self.assertEqual((report.snow_depth_min_cm, report.snow_depth_max_cm), (20, 20))
+                    self.assertEqual(report.avalanche_risk, 1)
+                else:
+                    self.assertEqual(report.open_km, Decimal("25"))
+                    self.assertEqual((report.snow_depth_min_cm, report.snow_depth_max_cm), (15, 50))
+                    self.assertEqual(report.avalanche_risk, 2)
+
+    def test_zero_open_km_is_known_even_without_total(self) -> None:
+        report = parse_astun_candanchu_snow_report(
+            '<span id="1_lblMovilKm">0</span><span id="1_lblMovilAccesos">Abierto</span>',
+            "Astún",
+        )
+        self.assertEqual(report.open_km, Decimal("0"))
+        self.assertIsNone(report.total_km)
 
     def test_current_repeaters_keep_resorts_separate(self) -> None:
         html = """

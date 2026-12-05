@@ -234,7 +234,7 @@ def _snow_report_metadata(report) -> dict:
         "open_lifts": report.open_lifts,
         "total_lifts": report.total_lifts,
         "open_km": str(report.open_km),
-        "total_km": str(report.total_km),
+        "total_km": str(report.total_km) if report.total_km is not None else None,
         "snow_depth_min_cm": report.snow_depth_min_cm,
         "snow_depth_max_cm": report.snow_depth_max_cm,
         "avalanche_risk": report.avalanche_risk,
