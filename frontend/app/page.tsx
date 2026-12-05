@@ -119,15 +119,16 @@ function stationStatus(summary: ResortSummary | null): { label: string; tone: st
   return { label: "Cerrada", tone: "closed" };
 }
 
-function skiableKm(summary: ResortSummary | null): string {
+function skiableKm(summary: ResortSummary | null, resort: Resort): string {
   const snow = summary?.latest_snow_report;
+  const total = Number(snow?.total_km) > 0 ? snow!.total_km : resort.reference_total_km;
   if (!snow) {
-    return "0 / 0 km";
+    return total ? `— / ${compactKm(Number(total))} km` : "Sin datos";
   }
 
-  return snow.total_km === null
+  return !total
     ? `${compactKm(snow.open_km)} km`
-    : `${compactKm(snow.open_km)} / ${compactKm(snow.total_km)} km`;
+    : `${compactKm(snow.open_km)} / ${compactKm(Number(total))} km`;
 }
 
 export default async function Home() {
@@ -211,7 +212,7 @@ export default async function Home() {
                   <dl className="resort-summary-grid">
                     <div>
                       <dt>Km esquiables</dt>
-                      <dd>{skiableKm(summary)}</dd>
+                      <dd>{skiableKm(summary, resort)}</dd>
                     </div>
                     <div>
                       <dt>Accesos</dt>

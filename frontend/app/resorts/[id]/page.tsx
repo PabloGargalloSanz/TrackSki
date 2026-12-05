@@ -298,6 +298,7 @@ export default async function ResortDetailPage({
   } = summary;
   const incidentGroups = groupIncidentsBySeverity(accessStatus.incidents);
   const isSnowReportClosed = snow ? isClosedSnowReport(snow.access_status) : false;
+  const totalKm = Number(snow?.total_km) > 0 ? snow!.total_km : resort.reference_total_km;
 
   return (
     <main className="page">
@@ -341,9 +342,9 @@ export default async function ResortDetailPage({
                     <div>
                       <dt>Kilometros abiertos</dt>
                       <dd>
-                          {snow.total_km === null
+                          {!totalKm
                             ? `${snow.open_km} km`
-                            : Number(snow.total_km) > 0 ? `${compactNumber(Number(snow.open_km))} / ${compactNumber(Number(snow.total_km))} km` : "Sin datos"}
+                            : `${compactNumber(Number(snow.open_km))} / ${compactNumber(Number(totalKm))} km`}
                       </dd>
                     </div>
                     <div>

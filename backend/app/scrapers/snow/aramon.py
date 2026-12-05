@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 import re
@@ -9,6 +10,7 @@ import httpx
 
 from app.scrapers.snow.base import SnowScraperResort
 from app.services.snow.models import SnowReportData, TrailBreakdown
+from app.services.snow.capacities import reference_total_km
 
 
 SOURCE = "aramon"
@@ -56,7 +58,11 @@ class AramonSnowScraper:
                 if attempt == 2:
                     raise
         response.raise_for_status()
-        return parse_aramon_snow_report(response.text)
+        report = parse_aramon_snow_report(response.text)
+        total = report.total_km or reference_total_km(resort.name)
+        if total is not None and report.open_km > total:
+            raise ValueError(f"Los km abiertos de {resort.name} superan el total de referencia")
+        return replace(report, total_km=total)
 
     def close(self) -> None:
         self.client.close()
