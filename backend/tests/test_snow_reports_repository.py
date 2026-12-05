@@ -2,12 +2,32 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from unittest.mock import Mock
 import unittest
+import sqlite3
 
 from app.repositories.snow_reports import create_snow_report_if_missing
 from app.services.snow.models import SnowReportData, TrailBreakdown
 
 
 class SnowReportsRepositoryTest(unittest.TestCase):
+    def test_corrected_report_same_timestamp_is_inserted_once(self) -> None:
+        db = Mock()
+        report = SnowReportData(reported_at=datetime.now(timezone.utc),
+                                open_km=Decimal("9"), total_km=None, avalanche_risk=1)
+        create_snow_report_if_missing(db, resort_id=3, report=report)
+        statement, values = db.execute.call_args.args
+        params = {key: str(value) if isinstance(value, (Decimal, datetime)) else value
+                  for key, value in values.items()}
+        with sqlite3.connect(":memory:") as connection:
+            columns = ", ".join(f"{key} NUMERIC" for key in params)
+            connection.execute(f"CREATE TABLE snow_reports (id INTEGER PRIMARY KEY, {columns})")
+            previous = {**params, "open_km": "0", "total_km": "0", "avalanche_risk": None}
+            sql = str(statement)
+            self.assertIsNotNone(connection.execute(sql, previous).fetchone())
+            self.assertIsNotNone(connection.execute(sql, params).fetchone())
+            self.assertIsNone(connection.execute(sql, params).fetchone())
+            latest = connection.execute("SELECT open_km, total_km, avalanche_risk FROM snow_reports ORDER BY reported_at DESC, id DESC LIMIT 1").fetchone()
+            self.assertEqual(latest, (9, None, 1))
+
     def test_preserves_unknown_total_km_as_null(self) -> None:
         db = Mock()
         report = SnowReportData(

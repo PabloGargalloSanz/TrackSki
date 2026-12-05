@@ -77,6 +77,9 @@ def parse_aramon_snow_report(
     open_km, total_km = _find_decimal_pair(items, "kilometros")
     snow_depth_min_cm, snow_depth_max_cm = _find_depth_range(items)
     avalanche_risk = _find_avalanche_risk(parser.footer_text)
+    risk_item = _find_item(modern.items, "aludes")
+    if risk_item:
+        avalanche_risk = _find_avalanche_risk([risk_item.title, risk_item.num])
     full_text = " ".join(parser.all_text)
     access_status = _find_access_status(full_text, has_snow_report_items=bool(items))
     if open_lifts or open_km:
@@ -142,7 +145,7 @@ class _ModernAramonParser(HTMLParser):
             title = _normalize_text(self.item.title.strip())
             numbers = _extract_numbers(self.item.num)
             # Single open counts have no total. Do not invent a denominator.
-            if title and (len(numbers) >= 2 or "espesor" in title):
+            if title and (len(numbers) >= 2 or any(label in title for label in ("espesor", "kilometros", "aludes"))):
                 self.items.setdefault(title, self.item)
             self.item = None
 
@@ -258,7 +261,7 @@ def _find_int_pair(
 def _find_decimal_pair(
     items: dict[str, _SnowReportItem],
     title_contains: str,
-) -> tuple[Decimal, Decimal]:
+) -> tuple[Decimal, Decimal | None]:
     item = _find_item(items, title_contains)
     if not item:
         return Decimal("0"), Decimal("0")
@@ -267,7 +270,7 @@ def _find_decimal_pair(
     if not values:
         return Decimal("0"), Decimal("0")
     if len(values) == 1:
-        return values[0], Decimal("0")
+        return values[0], None
     return values[0], values[1]
 
 

@@ -142,6 +142,23 @@ def create_snow_report_if_missing(
                 WHERE resort_id = :resort_id
                   AND data_source = CAST(:data_source AS VARCHAR(100))
                   AND reported_at = :reported_at
+                  AND open_lifts = :open_lifts
+                  AND total_lifts = :total_lifts
+                  AND open_km = :open_km
+                  AND total_km IS NOT DISTINCT FROM :total_km
+                  AND snow_depth_min_cm IS NOT DISTINCT FROM :snow_depth_min_cm
+                  AND snow_depth_max_cm IS NOT DISTINCT FROM :snow_depth_max_cm
+                  AND avalanche_risk IS NOT DISTINCT FROM :avalanche_risk
+                  AND access_status IS NOT DISTINCT FROM :access_status
+                  AND open_green_trails = :open_green_trails
+                  AND total_green_trails = :total_green_trails
+                  AND open_blue_trails = :open_blue_trails
+                  AND total_blue_trails = :total_blue_trails
+                  AND open_red_trails = :open_red_trails
+                  AND total_red_trails = :total_red_trails
+                  AND open_black_trails = :open_black_trails
+                  AND total_black_trails = :total_black_trails
+                  AND is_verified = :is_verified
             )
             RETURNING id
             """
