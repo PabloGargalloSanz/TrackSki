@@ -114,7 +114,10 @@ class _GrandvaliraParser(HTMLParser):
         self._context_stack.append(context)
 
         if context == "lifts" and attrs_by_name.get("value"):
-            self._append_context_text(context, attrs_by_name["value"])
+            value = attrs_by_name["value"]
+            if attrs_by_name.get("max"):
+                value = f"{value} / {attrs_by_name['max']}"
+            self._append_context_text(context, value)
 
     def handle_endtag(self, tag: str) -> None:
         if tag not in {"br", "img", "input", "meta", "link"} and self._context_stack:
@@ -146,12 +149,18 @@ def _context_from_attrs(attrs: dict[str, str]) -> str | None:
     aria_label = _normalize_text(attrs.get("aria-label", ""))
     classes = {_normalize_text(value) for value in attrs.get("class", "").split()}
 
-    if element_id == "facilities-resort-status-grandvalira":
+    if element_id in {"facilities-resort-status-grandvalira", "facilities-progress"}:
         return "lifts"
     if "kilometros esquiables" in aria_label:
         return "km"
     if "espesores de nieve" in aria_label:
         return "depth"
+    # Current badges use a black icon for every difficulty. The label,
+    # not the icon's colour, identifies the trail category.
+    for label, color in (("pistas verde", "green"), ("pistas azul", "blue"),
+                         ("pistas roja", "red"), ("pistas negra", "black")):
+        if aria_label == label:
+            return f"trail_{color}"
     if any("icon-green" in value for value in classes):
         return "trail_green"
     if any("icon-blue" in value for value in classes):
